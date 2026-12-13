@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScreenCheck · Print preflight</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3ee;color:#182922;font:15px/1.5 "Segoe UI",sans-serif}
+header,main,footer{max-width:1320px;margin:auto;padding:22px 4%}
+header,footer,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-size:22px;font-weight:700;letter-spacing:-1px}
+small,.meta,footer{font:12px/1.6 Consolas,monospace;letter-spacing:.02em;color:#53635c}
+.logo{background:repeating-linear-gradient(120deg,#163c31 0 4px,transparent 4px 7px);display:inline-block;width:33px;height:26px;vertical-align:middle;margin-right:10px}
+.badge{background:#dfebdf;padding:5px 11px;border-radius:20px;color:#22513d}
+main{display:grid;grid-template-columns:310px minmax(0,1fr);gap:18px;padding-block:6px}
+section,aside{border:1px solid #d5dad2;border-radius:16px;background:white;overflow:hidden}
+aside{padding:22px}
+h1,h2,p{margin:0 0 10px}h1{font-size:26px;letter-spacing:-1px}h2{font-size:16px}
+p{font-size:14px;color:#52625a}
+button,input{font:inherit;color:inherit;border:1px solid #cbd3ca;background:white;border-radius:8px;padding:9px 13px;font-weight:600}
+button{cursor:pointer}button:hover{background:#eef4ea;border-color:#618775}
+.primary{background:#174839;color:white;border-color:#174839;flex:1}.primary:hover{background:#23664a}
+input[type=number]{width:100%;padding-right:34px;font-size:18px;margin-top:5px}
+label{font-weight:600;font-size:14px;display:block;position:relative;flex:1;min-width:0}
+.unit:after{content:'mm';position:absolute;bottom:13px;right:10px;color:#607369;font:13px Consolas,monospace}
+hr{border:none;border-top:1px solid #e2e6df;margin:21px 0}
+.row{margin:12px 0;flex-wrap:nowrap}
+.tools{padding:16px 20px}.tools button{padding:5px 10px;font-size:13px}
+#name{max-width:100%;overflow-wrap:anywhere}
+#stage{height:clamp(350px,54vh,710px);overflow:auto;background:radial-gradient(#cad3ca 1px,transparent 1px) 0 0/16px 16px,#e9ede7;display:flex}
+canvas{margin:auto;flex:none;box-shadow:0 3px 16px #273e3520;background:conic-gradient(#f6f7f5 25%,white 0 50%,#f6f7f5 0 75%,white 0) 0 0/18px 18px}
+#empty{margin:auto;text-align:center;padding:25px}
+#empty b{font-size:21px}
+#empty span{display:block;font-size:58px;color:#35644f}
+#status{font-size:17px;font-weight:650;overflow-wrap:anywhere}
+.error{color:#a02b12}
+input[type=checkbox]{vertical-align:middle;width:17px;height:17px;margin:0 6px 0 0}
+#ink{accent-color:#d93619}#gap{accent-color:#1464de}
+output{font:14px Consolas,monospace}
+#detail{padding:0 20px 12px}
+.drag{outline:3px dashed #267757;outline-offset:-6px}
+#tests{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:820px){main{grid-template-columns:1fr}aside{padding:16px}hr{margin:13px 0}#stage{height:42vh}header{font-size:19px}footer{padding-top:8px}}
+</style>
+<header><div><i class="logo"></i>ScreenCheck <small>v0.1</small></div><small class="badge">● Device only</small></header>
+<main>
+<aside>
+<h1>Print preflight</h1>
+<p>Check one ink on a transparent SVG.</p>
+<div class="row"><button class="primary" id="open">Open SVG</button><button id="demo">Try demo</button></div>
+<input type="file" id="file" accept=".svg,image/svg+xml" hidden>
+<hr>
+<label class="unit">Print width<input type="number" id="width" min="1" max="3000" step="any" value="290" required></label>
+<div class="row"><label class="unit">Min. ink<input type="number" id="minInk" value="1.2" min=".05" max="50" step="any" required></label>
+<label class="unit">Min. gap<input type="number" id="minGap" value="1.2" min=".05" max="50" step="any" required></label></div>
+<p>Width includes the full viewBox and any clear margins. Edits rerun the check.</p>
+<hr>
+<h2>Suspect area</h2>
+<div class="row"><label style="color:#be3218"><input id="ink" type="checkbox" checked>Thin ink</label><output id="inkArea">—</output></div>
+<div class="row"><label style="color:#1459c2"><input id="gap" type="checkbox" checked>Tight gaps</label><output id="gapArea">—</output></div>
+<p>Toggle highlights to inspect the original silhouette.</p>
+</aside>
+<section>
+<div class="tools"><strong id="name">Artwork preview</strong><div><button id="minus" aria-label="Zoom out">−</button> <button id="fit">Fit</button> <button id="plus" aria-label="Zoom in">+</button></div></div>
+<div id="stage"><div id="empty"><span>⇩</span><b>Drop an SVG here</b><p>Up to 1 MiB · Outlined vectors only</p><button id="sample">Explore the test pattern</button></div><canvas hidden aria-label="Monochrome preview with orange ink and blue gap warnings"></canvas></div>
+<div class="tools" aria-live="polite"><div id="status">Ready for artwork</div><div class="meta" id="size"></div></div>
+<p id="detail">Estimates only. Corners, tapers and fine detail need manual review.</p>
+</section>
+</main>
+<footer><span>LOCAL PREFLIGHT &nbsp; / &nbsp; No uploads or saved artwork</span><span>Confirm with your printer before production.</span></footer>
+<pre id="tests"></pre>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const canvas = document.querySelector('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true})
+const check=(ok,msg='Unsupported or invalid SVG geometry.')=>{if(!ok)throw Error(msg)}
+const demo = '<svg viewBox="0 0 290 168"><g fill="none" stroke="#000">'+
+  [50,44,38,32,26,20,14].map((r,i)=>'<circle cx="78" cy="84" r="'+r+'" stroke-width="'+(i===2?.8:3)+'"/>').join('')+
+  '<path d="M151 111 L183 48 L215 111 L247 48" stroke-width="8" stroke-linejoin="round"/>'+
+  '<path d="M153 123 Q205 141 257 123" stroke-width=".7"/></g>'+
+  [0,1,2,3,4].map(i=>'<rect x="'+(151+i*21)+'" y="22" width="'+(i===1?20.2:17)+'" height="14"/>').join('')+
+  '<path d="M24 79v10M19 84h10M265 79v10M260 84h10" stroke="black" stroke-width="2"/></svg>'
+
+// Allowlist drawing instructions before checking XML syntax in a detached document.
+const num=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+function number(v){
+  check(num.test(v)&&Math.abs(+v)<=1e7)
+  return +v
+}
+function list(v){
+  check(!/^,|,$|,\s*,/.test(v.trim()))
+  return v.trim().split(/[\s,]+/).map(number)
+}
+function pathData(d){
+  const tokens=d.match(/[a-zA-Z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[^\s,]/g)||[]
+  check(/^[Mm]$/.test(tokens[0])&&!/(?:[a-zA-Z]|,)\s*,|,\s*(?:[a-zA-Z]|$)/.test(d),'Invalid path data.')
+  let i=0
+  while(i<tokens.length){
+    const cmd=tokens[i++].toUpperCase()
+    const n=({M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7,Z:0})[cmd]
+    check(n!==undefined,'Unsupported path command.')
+    if(!n)continue
+    do{
+      for(let j=0;j<n;j++){
+        const t=tokens[i++]
+        number(t)
+        if(cmd==='A'&&(j===3||j===4))check(/^[01]$/.test(t),'Separate arc flags with spaces.')
+        if(cmd==='A'&&j<2)check(+t>=0)
+      }
+    }while(i<tokens.length&&num.test(tokens[i]))
+  }
+  return new Path2D(d)
+}
+const fields=new Map(Object.entries({
+  svg:'viewBox width height xmlns xmlns:xlink version',g:'',path:'d',rect:'x y width height rx ry',
+  circle:'cx cy r',ellipse:'cx cy rx ry',line:'x1 y1 x2 y2',polygon:'points',polyline:'points'
+}))
+function shape(tag,a){
+  const val=k=>number(a[k]??0)
+  if(tag==='path')return pathData(a.d||'')
+  const p=new Path2D()
+  if(tag==='rect'){
+    const w=val('width'),h=val('height'),x=val('x'),y=val('y')
+    const rx=number(a.rx??a.ry??0),ry=number(a.ry??a.rx??0)
+    check(w>0&&h>0&&rx>=0&&ry>=0)
+    p.roundRect(x,y,w,h,{x:Math.min(rx,w/2),y:Math.min(ry,h/2)})
+  }else if(tag==='circle'||tag==='ellipse'){
+    const rx=val(tag==='circle'?'r':'rx'),ry=val(tag==='circle'?'r':'ry')
+    check(rx>0&&ry>0)
+    p.ellipse(val('cx'),val('cy'),rx,ry,0,0,Math.PI*2)
+    p.closePath()
+  }else if(tag==='line'){
+    p.moveTo(val('x1'),val('y1'));p.lineTo(val('x2'),val('y2'))
+  }else{
+    const pts=list(a.points||'')
+    check(pts.length>=4&&pts.length%2===0)
+    p.moveTo(pts[0],pts[1])
+    for(let i=2;i<pts.length;i+=2)p.lineTo(pts[i],pts[i+1])
+    if(tag==='polygon')p.closePath()
+  }
+  return p
+}
+function transform(parent,s){
+  const m=DOMMatrix.fromMatrix(parent)
+  while(s){
+    const t=/^(matrix|translate|scale|rotate)\s*\(([^()]*)\)\s*,?\s*/.exec(s)
+    check(t,'Unsupported transform.')
+    const args=list(t[2]),[x,y,z]=args
+    if(t[1]==='matrix'){check(args.length===6);m.multiplySelf(new DOMMatrix(args))}
+    else if(t[1]==='rotate'){
+      check(args.length===1||args.length===3)
+      m.translateSelf(y||0,z||0).rotateSelf(x).translateSelf(-y||0,-z||0)
+    }else{
+      check(args.length<=2)
+      if(t[1]==='scale')m.scaleSelf(x,y??x)
+      else m.translateSelf(x,y||0)
+    }
+    s=s.slice(t[0].length)
+  }
+  check([m.a,m.b,m.c,m.d,m.e,m.f].every(v=>Math.abs(v)<1e7)&&m.a*m.d!==m.b*m.c)
+  return m
+}
+function paint(v){
+  if(v==='none')return v
+  if(v==='black'||v==='white')return v==='black'?'#000000':'#ffffff'
+  check(/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(v),'Use one solid hex ink or black/white. Remove external assets and paint servers.')
+  return (v.length===4?v.replace(/[\da-f]/gi,c=>c+c):v).toLowerCase()
+}
+function parse(raw){
+  check(raw.length<=1048576,'File exceeds 1 MiB.')
+  const s=raw.trim().replace(/^<\?xml\s+version\s*=\s*(?:"1\.0"|'1\.0')(?:\s+encoding\s*=\s*(?:"[Uu][Tt][Ff]-8"|'[Uu][Tt][Ff]-8'))?(?:\s+standalone\s*=\s*(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>/,'').trimStart()
+  check(!/<(?:!(?!--)|\?)/.test(s),'Declarations and processing instructions are blocked.')
+  check(!/&(?!amp;|lt;|gt;|quot;|apos;)/.test(s),'Only predefined XML escapes in title and desc are supported.')
+  check(!/<(?:text|tspan)\b/i.test(s),'Live fonts detected. Convert text to outlines.')
+  check(!/<(?:image|use|script|foreignObject|style)\b|\bhref\s*=|url\s*\(/i.test(s),'Remove active content, styles, references and external assets.')
+  const stack=[],items=[],colors=new Set()
+  let box,pos=0,count=0,coordinates=0
+  const tagRE=/\s*<(\/?)([A-Za-z]+)((?:[^<>"']|"[^"<>]*"|'[^'<>]*')*)>/y
+  const commentRE=/\s*<!--[^]*?-->\s*/y
+  const attrRE=/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y
+  const defaults={fill:'#000000',stroke:'none','stroke-width':1,'stroke-linecap':'butt','stroke-linejoin':'miter','fill-rule':'nonzero','stroke-miterlimit':4}
+  while(pos<s.length){
+    commentRE.lastIndex=pos
+    if(commentRE.test(s)){pos=commentRE.lastIndex;continue}
+    tagRE.lastIndex=pos
+    const match=tagRE.exec(s)
+    check(match,'Malformed SVG or unsupported text. Export plain paths.')
+    pos=tagRE.lastIndex
+    let [,end,tag,body]=match
+    check(!body.includes('&'),'XML escapes are supported only in title and desc text.')
+    if(end){check(!body.trim()&&stack.pop()?.tag===tag,'Mismatched SVG tags.');continue}
+    check(++count<=4000&&stack.length<32,'Too many elements or nested groups.')
+    // Skip only text. Consume its exact closing tag, never a subtree or attributes.
+    if(tag==='title'||tag==='desc'){
+      check(stack.length&&(!body.trim()||body.trim()==='/'),'Use plain title and desc without attributes.')
+      if(!body.endsWith('/')){
+        const next=s.indexOf('<',pos)
+        tagRE.lastIndex=next
+        const closing=next<0?null:tagRE.exec(s)
+        check(closing&&closing[1]&&closing[2]===tag&&!closing[3].trim(),'Expected plain text and a matching metadata end tag.')
+        pos=tagRE.lastIndex
+      }
+      continue
+    }
+    check(fields.has(tag),'Unsupported element: '+tag.slice(0,40)+'. Flatten to paths.')
+    const parent=stack.at(-1)
+    check(parent?['svg','g'].includes(parent.tag)&&tag!=='svg':!box&&tag==='svg','Expected a single SVG root.')
+    const close=body.endsWith('/')
+    body=(close?body.slice(0,-1):body).trimEnd()
+    const a=Object.create(null),style={...(parent?.style||defaults)}
+    let i=0
+    while(i<body.length){
+      attrRE.lastIndex=i
+      const attr=attrRE.exec(body)
+      check(attr,'Malformed SVG attribute.')
+      const k=attr[1],v=(attr[2]??attr[3]).trim()
+      check(!(k in a)&&v.length>0)
+      if(Object.hasOwn(defaults,k)){
+        if(k==='fill'||k==='stroke')style[k]=paint(v)
+        else if(k==='stroke-width'||k==='stroke-miterlimit'){
+          style[k]=number(v);check(style[k]>=(k==='stroke-width'?0:1))
+        }else{
+          check(({'stroke-linecap':['butt','square','round'],'stroke-linejoin':['miter','round','bevel'],'fill-rule':['nonzero','evenodd']})[k].includes(v))
+          style[k]=v
+        }
+      }else check(fields.get(tag).split(' ').includes(k)||k==='id'||(tag!=='svg'&&k==='transform'),'Unsupported attribute: '+k.slice(0,36)+'. Use plain presentation attributes.')
+      a[k]=v;i=attrRE.lastIndex
+    }
+    if(tag==='svg'){
+      check(!a.xmlns||a.xmlns==='http://www.w3.org/2000/svg')
+      check(a.viewBox,'A numeric viewBox is required.')
+      box=list(a.viewBox)
+      check(box.length===4&&box[2]>=.001&&box[3]>=.001&&Math.max(box[2]/box[3],box[3]/box[2])<=40,'Invalid viewBox or aspect ratio beyond 40:1.')
+    }
+    const m=transform(parent?.m||new DOMMatrix(),a.transform)
+    if(!['g','svg'].includes(tag)){
+      if(style.fill!=='none'&&tag!=='line')colors.add(style.fill)
+      if(style.stroke!=='none'&&style['stroke-width'])colors.add(style.stroke)
+      check(colors.size<=1,'Multiple inks or an opaque background detected. Use transparency for gaps.')
+      coordinates+=((a.d||a.points||'').match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g)||[]).length
+      check(coordinates<=100000,'Too many coordinates. Simplify paths or check a crop.')
+      items.push({path:shape(tag,a),style,m})
+    }
+    if(!close)stack.push({tag,m,style})
+  }
+  check(box&&!stack.length&&items.length,'Incomplete or empty SVG.')
+  // No DTD, references, PI, active elements or custom entities reach this check.
+  // Discard the XML tree entirely. Only Path2D and validated style data survive.
+  const xml=new DOMParser().parseFromString(s,'application/xml')
+  check(xml.documentElement?.localName==='svg'&&!xml.getElementsByTagName('parsererror').length,'Malformed XML.')
+  return {box,items}
+}
+
+// Squared Euclidean distance to the nearest zero in a binary cost field.
+// Lower envelope of parabolas, first across rows and then down columns.
+function distance(field,w,h){
+  const n=Math.max(w,h),v=new Int32Array(n),z=new Float64Array(n+1),f=new Float32Array(n)
+  function line(start,stride,len){
+    let k=0
+    v[0]=0;z[0]=-Infinity;z[1]=Infinity;f[0]=field[start]
+    for(let q=1;q<len;q++){
+      f[q]=field[start+q*stride]
+      let cross
+      while(true){
+        const p=v[k]
+        cross=(f[q]-f[p]+q*q-p*p)/(2*(q-p))
+        if(cross>z[k])break
+        k--
+      }
+      v[++k]=q;z[k]=cross;z[k+1]=Infinity
+    }
+    k=0
+    for(let q=0;q<len;q++){
+      if(z[k+1]<q)while(z[k+1]<q)k++
+      field[start+q*stride]=(q-v[k])**2+f[v[k]]
+    }
+  }
+  for(let y=0;y<h;y++)line(y*w,1,w)
+  for(let x=0;x<w;x++)line(x,w,h)
+}
+function inspect(doc,width,ink,gap){
+  const [x,y,bw,bh]=doc.box,height=width*bh/bw
+  const scale=Math.min(12/Math.min(ink,gap),3200/Math.max(width,height),Math.sqrt(4000000/(width*height)))
+  const w=Math.ceil(width*scale),h=Math.ceil(height*scale),n=w*h
+  canvas.width=w;canvas.height=h
+  const u=width*scale/bw
+  ctx.setTransform(u,0,0,u,-x*u,-y*u)
+  for(const {path,style:s,m} of doc.items){
+    ctx.save()
+    ctx.transform(m.a,m.b,m.c,m.d,m.e,m.f)
+    if(s.fill!=='none')ctx.fill(path,s['fill-rule'])
+    if(s.stroke!=='none'&&s['stroke-width']){
+      ctx.lineWidth=s['stroke-width'];ctx.lineCap=s['stroke-linecap']
+      ctx.lineJoin=s['stroke-linejoin'];ctx.miterLimit=s['stroke-miterlimit']
+      ctx.stroke(path)
+    }
+    ctx.restore()
+  }
+  const img=ctx.getImageData(0,0,w,h),mask=new Uint8Array(n),flags=new Uint8Array(n)
+  let total=0,border=false
+  for(let i=0;i<n;i++){
+    mask[i]=+(img.data[4*i+3]>=128)
+    total+=mask[i]
+    if(mask[i]&&(i<w||i>=n-w||i%w===0||i%w===w-1))border=true
+  }
+  check(total,'No resolved ink. Check geometry, scale and transparency.')
+  check(total<n*.95&&![0,w-1,n-w,n-1].every(i=>mask[i]),'Possible opaque background. Remove the backing shape or add clear margins.')
+  const field=new Float32Array(n)
+  function scan(target,mm){
+    const r=mm*scale/2
+    if(r<2)return null
+    for(let i=0;i<n;i++)field[i]=mask[i]===target?1e8:0
+    distance(field,w,h)
+    // Keep disk centres that fit, then reconstruct with a small pixel allowance.
+    for(let i=0;i<n;i++)field[i]=field[i]>r*r?0:1e8
+    distance(field,w,h)
+    let hits=0
+    // A right-angle corner is sqrt(2) radii from its nearest valid centre.
+    const limit=(r*Math.SQRT2+0.75)**2
+    for(let i=0;i<n;i++)if(mask[i]===target&&field[i]>limit){
+      flags[i]=target?1:2;hits++
+    }
+    return hits/(scale*scale)
+  }
+  return {w,h,width,height,scale,border,img,mask,flags,ink:scan(1,ink),gap:scan(0,gap)}
+}
+let doc,result,timer,serial=0,zoom=1
+function fit(){
+  if(!result)return
+  const stage=$('stage'),{w,h}=result
+  const ratio=Math.min((stage.clientWidth-36)/w,(stage.clientHeight-36)/h)*zoom
+  canvas.style.width=w*ratio+'px';canvas.style.height=h*ratio+'px'
+  $('fit').textContent=zoom===1?'Fit':'Fit · '+zoom+'×'
+}
+function draw(){
+  if(!result)return
+  const {img,mask,flags}=result
+  const inks=$('ink').checked,gaps=$('gap').checked
+  const pixels=new Uint32Array(img.data.buffer)
+  const [red,blue,dark]=new Uint32Array(new Uint8Array([238,65,27,255,16,103,244,255,23,36,32,255]).buffer)
+  for(let i=0;i<mask.length;i++)pixels[i]=flags[i]===1&&inks?red:flags[i]===2&&gaps?blue:mask[i]?dark:0
+  ctx.putImageData(img,0,0)
+}
+function reset(message,error=false){
+  result=null
+  $('status').textContent=message
+  $('status').className=error?'error':''
+  $('detail').textContent=error?'Check stopped. No result is available.':''
+  $('inkArea').textContent=$('gapArea').textContent='—'
+  $('size').textContent=''
+  canvas.hidden=true;$('empty').hidden=false
+  canvas.width=1;canvas.height=1
+}
+function run(){
+  if(!doc)return
+  try{
+    const controls=['width','minInk','minGap'].map($)
+    check(controls.every(c=>c.validity.valid),'Use 1–3000 mm width and 0.05–50 mm minima.')
+    const [width,ink,gap]=controls.map(c=>c.valueAsNumber)
+    result=inspect(doc,width,ink,gap)
+    const r=result,limited=r.ink===null||r.gap===null
+    function area(a){return a===null?'Unresolved':a>0&&a<.01?'<0.01 mm²':a.toFixed(2)+' mm²'}
+    $('inkArea').textContent=area(r.ink);$('gapArea').textContent=area(r.gap)
+    $('empty').hidden=true;canvas.hidden=false
+    $('size').textContent=width+' × '+r.height.toFixed(2)+' mm'
+    $('status').textContent=limited?'Resolution too low':r.ink||r.gap?'Review highlighted areas':r.border?'Review cropped edges':'No suspects at this resolution'
+    $('detail').textContent='Scale uses viewBox only. Verify proportions and transparency. '+(r.border?'Ink touches the edge. Check cropping or a possible background. ':'')+
+      (limited?'Below 4 pixels per minimum, that layer is skipped. Inspect a smaller crop at its true width. ':'')+
+      r.w+' × '+r.h+' px · '+(1/r.scale).toFixed(3)+' mm/px · Allow roughly ±'+(2/r.scale).toFixed(3)+' mm near thresholds. Sharp corners may flag. Subpixel features may disappear. Estimate only.'
+    draw();fit()
+  }catch(e){reset(e.message,true)}
+}
+async function load(file){
+  const id=++serial
+  clearTimeout(timer);doc=null;zoom=1
+  reset('Reading…')
+  $('name').textContent=file?file.name:'Test pattern · synthetic'
+  try{
+    if(file)check(/\.svg$/i.test(file.name)&&file.size<=1048576,'Choose one SVG up to 1 MiB.')
+    const raw=file?new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()):demo
+    if(id!==serial)return
+    doc=parse(raw);run()
+  }catch(e){if(id===serial)reset(e.message,true)}
+}
+$('open').onclick=()=>$('file').click()
+$('file').onchange=e=>{if(e.target.files.length)load(e.target.files[0]);e.target.value=''}
+$('sample').onclick=$('demo').onclick=()=>load()
+window.ondragover=e=>{e.preventDefault();$('stage').classList.add('drag')}
+window.ondragleave=()=>$('stage').classList.remove('drag')
+window.ondrop=e=>{
+  e.preventDefault();window.ondragleave()
+  if(e.dataTransfer.files.length===1)load(e.dataTransfer.files[0])
+  else{serial++;doc=null;reset('Drop a single local SVG.',true)}
+}
+for(const id of ['width','minInk','minGap'])$(id).oninput=()=>{
+  if(doc){clearTimeout(timer);reset('Rechecking…');timer=setTimeout(run,250)}
+}
+$('ink').onchange=$('gap').onchange=draw
+$('plus').onclick=()=>{zoom=Math.min(8,zoom*2);fit()}
+$('minus').onclick=()=>{zoom=Math.max(1,zoom/2);fit()}
+$('fit').onclick=()=>{zoom=1;fit()}
+window.onresize=fit
+
+// Optional, offline entry-point regression suite.
+async function test(){
+  const lines=[]
+  let failed=0
+  function expect(ok,label){
+    lines.push((ok?'OK  ':'FAIL ')+label)
+    if(!ok)failed++
+  }
+  const wrap=body=>'<svg viewBox="10 20 100 60">'+body+'</svg>'
+  const bar=(x,w)=>'<rect x="'+x+'" y="30" width="'+w+'" height="40"/>'
+  const channel=d=>wrap(bar(30,20)+bar(50+d,20))
+  const stroke=(d,w)=>wrap('<path fill="none" stroke="black" d="'+d+'" stroke-width="'+w+'"/>')
+  async function fixture(source,width=100){
+    $('width').value=width
+    await load(new File([source],'fixture.svg'))
+    return result
+  }
+  try{
+    $('demo').click()
+    expect(result?.ink>0&&result?.gap>0,'Demo flags both layers')
+    expect(document.documentElement.scrollWidth<=innerWidth,'Layout fits '+innerWidth+' CSS pixels')
+    $('ink').click()
+    expect(!result.img.data.includes(238)&&result.img.data.includes(244),'Hide only ink')
+    $('ink').click();$('gap').click()
+    expect(result.img.data.includes(238)&&!result.img.data.includes(244),'Hide only gaps')
+    $('gap').click()
+    $('minInk').value=.5
+    await fixture(wrap(bar(30,.8)+bar(31.6,20)))
+    expect(result?.ink===0&&result.gap>0,'Independent ink minimum')
+    $('minInk').value=1.2;$('minGap').value=.5
+    await fixture(wrap(bar(30,.8)+bar(31.6,20)))
+    expect(result?.ink>0&&result.gap===0,'Independent gap minimum')
+    $('minGap').value=1.2
+    for(const d of [.8,1.6]){
+      const thin=d<1.2
+      const r=await fixture(wrap(bar(31,d)))
+      expect(r?.w===1000&&r.h===600&&r.mask[200*1000+212]&&!!r.ink===thin,'Offset viewBox and ink '+d)
+      const g=await fixture(channel(d))
+      expect(g&&!!g.gap===thin&&!g.ink,'Parallel gap '+d)
+      for(const path of ['M30 30L70 70','M30 40Q60 80 90 40']){
+        const t=await fixture(stroke(path,d))
+        expect(t&&!!t.ink===thin,path+' width '+d)
+      }
+    }
+    expect((await fixture(channel(.8),200))?.gap===0,'Double print width opens gap')
+    expect((await fixture(wrap(bar(31,1.6)),50))?.ink>0,'Half print width thins ink')
+    expect((await fixture(wrap('<g transform="translate(15 0) scale(.5)">'+bar(30,1.6)+'</g>')))?.ink>0,'Group transform')
+    expect((await fixture(channel(2),2000))?.gap===null,'Resolution guard')
+    const base=await fixture(wrap(bar(30,.8)))
+    const titled=await fixture('<?xml version="1.0" encoding="UTF-8"?>'+wrap(
+      '<title>Ink &amp; paper</title><desc>&lt;sample&gt; &quot;A&quot; &apos;B&apos;</desc><!-- plain -->'+bar(30,.8)))
+    expect(base&&titled&&base.mask.every((v,i)=>v===titled.mask[i]&&base.flags[i]===titled.flags[i]),'Escaped title and description preserve every pixel')
+    for(const bad of ['<title>&custom;</title>','<desc>1 & 2</desc>','<title>test</desc>',
+      '<title onload="window.injected=1">x</title>','<desc><g/></desc>','<title><script>window.injected=1<\/script></title>',
+      '<desc><image href="https://example.invalid"/></desc>','<desc>]]></desc>','<desc>&#38;</desc>',
+      '<g id="a&amp;b"/>','<?xml-stylesheet href="x"?>','<g id="x"id="y"/>']){
+      expect(!(await fixture(wrap(bad+bar(30,2))))&&!window.injected&&canvas.hidden,'Reject unsafe or malformed metadata: '+bad.slice(0,36))
+    }
+    expect(!(await fixture('<!DOCTYPE svg [<!ENTITY x "unsafe">]>'+wrap('<title>&x;</title>'+bar(30,2)))),'Reject DTD and custom entity')
+    for(const bad of ['<svg>','<path d="M1 2L"/>','<text>Hello</text>','<image href="https://example.invalid/x"/>',
+      '<script>window.injected=1<\/script>','<g onload="window.injected=1"/>','<style>@import "x";</style>',
+      '<use href="#x"/>','<rect width="20" height="10" fill="url(#x)"/>','<foreignObject/>',
+      '<!DOCTYPE svg>','<rect x="10" y="20" width="100" height="60"/>',bar(20,4)+bar(32,5).replace('rect','rect fill="white"')]){
+      expect(!(await fixture(wrap(bad)))&&!window.injected&&canvas.hidden&&$('status').className==='error','Reject '+bad.slice(0,35))
+    }
+  }catch(e){failed++;lines.push(e.stack)}
+  $('width').value=290
+  await load()
+  $('tests').textContent=(failed?'FAILED '+failed:'PASS')+' / '+lines.length+' checks\n'+lines.join('\n')
+}
+if(location.hash==='#test')test()
+</script>
+</html>
